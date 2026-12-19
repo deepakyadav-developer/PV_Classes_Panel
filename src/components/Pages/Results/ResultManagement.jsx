@@ -8,59 +8,70 @@ import {
     FiTrash2,
     FiEdit2,
     FiPlus,
-    FiFilter,
-    FiDownload,
     FiBarChart2,
-    // FiUser,
-    // FiBookOpen,
     FiAward,
-    FiMessageSquare,
-    FiCalendar
 } from "react-icons/fi";
 
 import GlobalTable from "../../common/GlobalTable";
 import TableFilters from "../../common/TableFilters";
 import TableActionButton from "../../common/TableActionButton";
 
+const SUBJECT_POSTS = [
+    "PRT SPECIAL EDUCATOR",
+    "TGT SPECIAL EDUCATOR",
+];
+
+const COURSES_JOINED = [
+    "OFFLINE INTERVIEW PROGRAM",
+    "Online interview program",
+    "ONLINE COURSE",
+    "ONLINE TEST SERIES",
+    "YOUTUBE",
+    "offline course",
+];
+
+const INITIAL_FORM_DATA = {
+    name: "",
+    mobile: "",
+    rollNo: "",
+    rank: "",
+    subjectPost: "",
+    courseJoined: "",
+    remark: "",
+};
+
 function ResultManagement() {
     const [results, setResults] = useState([]);
     const [loading, setLoading] = useState(false);
     const [selectedResult, setSelectedResult] = useState(null);
     const [showModal, setShowModal] = useState(false);
+    const [modalMode, setModalMode] = useState("add"); // "add" | "edit" | "view"
     const [showReportModal, setShowReportModal] = useState(false);
     const [reportData, setReportData] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [searchTerm, setSearchTerm] = useState("");
-    const [filterCategory, setFilterCategory] = useState("");
-    const [filterExamType, setFilterExamType] = useState("");
+    const [filterSubjectPost, setFilterSubjectPost] = useState("");
+    const [filterCourseJoined, setFilterCourseJoined] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [formData, setFormData] = useState({
-        name: "",
-        category: "",
-        examType: "",
-        marks: "",
-        message: ""
-    });
+    const [formData, setFormData] = useState(INITIAL_FORM_DATA);
 
     const limit = 10;
-
-    // Categories and Exam Types for filters
-    const categories = ["GENERAL", "OBC", "SC", "ST", "EWS"];
-    const examTypes = ["PRT", "TGT"];
 
     // Fetch all results with pagination and filters
     const fetchResults = async () => {
         setLoading(true);
         try {
-            let url = `/results?page=${currentPage}&limit=${limit}`;
-            if (searchTerm) url += `&search=${searchTerm}`;
-            if (filterCategory) url += `&category=${filterCategory}`;
-            if (filterExamType) url += `&examType=${filterExamType}`;
+            const params = new URLSearchParams({
+                page: currentPage,
+                limit,
+            });
+            if (searchTerm) params.append("search", searchTerm);
+            if (filterSubjectPost) params.append("subjectPost", filterSubjectPost);
+            if (filterCourseJoined) params.append("courseJoined", filterCourseJoined);
 
-            const response = await axiosInstance.get(url);
-            setResults(response.data.data);
-            // setTotalPages(response.data.pagination?.totalPages || 1);
+            const response = await axiosInstance.get(`/results?${params.toString()}`);
+            setResults(response.data.data || []);
             setTotalPages(response.data.totalPages || 1);
         } catch (err) {
             console.error(err);
@@ -70,11 +81,12 @@ function ResultManagement() {
         }
     };
 
-    // Fetch single result by ID
+    // Fetch single result by ID for view modal
     const fetchResultById = async (id) => {
         try {
             const response = await axiosInstance.get(`/results/${id}`);
             setSelectedResult(response.data.data);
+            setModalMode("view");
             setShowModal(true);
         } catch {
             toast.error("Failed to fetch result details");
@@ -87,7 +99,7 @@ function ResultManagement() {
             try {
                 await axiosInstance.delete(`/results/${id}`);
                 toast.success("Result deleted successfully");
-                fetchResults(); // Refresh the list
+                fetchResults();
             } catch {
                 toast.error("Failed to delete result");
             }
@@ -100,10 +112,10 @@ function ResultManagement() {
         try {
             await axiosInstance.put(`/results/${id}`, data);
             toast.success("Result updated successfully");
-            setShowModal(false);
+            closeModal();
             fetchResults();
-        } catch {
-            toast.error("Failed to update result");
+        } catch (err) {
+            toast.error(err.response?.data?.message || "Failed to update result");
         } finally {
             setIsSubmitting(false);
         }
@@ -115,11 +127,10 @@ function ResultManagement() {
         try {
             await axiosInstance.post("/results", data);
             toast.success("Result created successfully");
-            setShowModal(false);
+            closeModal();
             fetchResults();
-            resetForm();
-        } catch {
-            toast.error("Failed to create result");
+        } catch (err) {
+            toast.error(err.response?.data?.message || "Failed to create result");
         } finally {
             setIsSubmitting(false);
         }
@@ -130,7 +141,7 @@ function ResultManagement() {
         setLoading(true);
         try {
             const response = await axiosInstance.get("/results/report/summary");
-            setReportData(response.data.data);
+            setReportData(response.data.data || []);
             setShowReportModal(true);
         } catch {
             toast.error("Failed to fetch report summary");
@@ -139,109 +150,88 @@ function ResultManagement() {
         }
     };
 
-    // Handle form submit
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (selectedResult) {
+        if (modalMode === "edit" && selectedResult) {
             updateResult(selectedResult._id, formData);
-        } else {
+        } else if (modalMode === "add") {
             createResult(formData);
         }
     };
 
-    // Handle edit button click
     const handleEdit = (result) => {
         setSelectedResult(result);
         setFormData({
-            name: result.name,
-            category: result.category,
-            examType: result.examType,
-            marks: result.marks,
-            message: result.message || ""
+            name: result.name || "",
+            mobile: result.mobile || "",
+            rollNo: result.rollNo || "",
+            rank: result.rank || "",
+            subjectPost: result.subjectPost || "",
+            courseJoined: result.courseJoined || "",
+            remark: result.remark || "",
         });
+        setModalMode("edit");
         setShowModal(true);
     };
 
-    // Reset form
-    const resetForm = () => {
-        setFormData({
-            name: "",
-            category: "",
-            examType: "",
-            marks: "",
-            message: ""
-        });
+    const closeModal = () => {
+        setShowModal(false);
+        setFormData(INITIAL_FORM_DATA);
         setSelectedResult(null);
     };
 
-    // Handle add new button
     const handleAddNew = () => {
-        resetForm();
+        setFormData(INITIAL_FORM_DATA);
+        setSelectedResult(null);
+        setModalMode("add");
         setShowModal(true);
     };
 
     useEffect(() => {
         fetchResults();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentPage, searchTerm, filterCategory, filterExamType]);
+    }, [currentPage, searchTerm, filterSubjectPost, filterCourseJoined]);
 
-    // Get category badge color
-    const getCategoryBadgeColor = (category) => {
-        const colors = {
-            GENERAL: "bg-blue-100 text-blue-800",
-            OBC: "bg-green-100 text-green-800",
-            SC: "bg-purple-100 text-purple-800",
-            ST: "bg-orange-100 text-orange-800",
-            EWS: "bg-yellow-100 text-yellow-800"
-        };
-        return colors[category] || "bg-gray-100 text-gray-800";
+    const getSubjectBadgeColor = (subjectPost) => {
+        if (subjectPost === "PRT SPECIAL EDUCATOR") return "bg-blue-100 text-blue-800";
+        if (subjectPost === "TGT SPECIAL EDUCATOR") return "bg-purple-100 text-purple-800";
+        return "bg-gray-100 text-gray-800";
     };
 
-    // Get marks badge color
-    const getMarksBadgeColor = (marks) => {
-        if (marks >= 50) return "bg-green-100 text-green-800";
-        if (marks >= 40) return "bg-yellow-100 text-yellow-800";
-        return "bg-red-100 text-red-800";
-    };
-
-    // Changed: filter options are now passed into shared TableFilters.
-    // API filter logic in fetchResults stays unchanged.
     const resultFilterOptions = [
-    {
-        key: "category",
-        value: filterCategory,
-        onChange: (value) => {
-        setFilterCategory(value);
-        setCurrentPage(1);
+        {
+            key: "subjectPost",
+            value: filterSubjectPost,
+            onChange: (value) => {
+                setFilterSubjectPost(value);
+                setCurrentPage(1);
+            },
+            options: [
+                { value: "", label: "All Subjects / Posts" },
+                ...SUBJECT_POSTS.map((post) => ({
+                    value: post,
+                    label: post,
+                })),
+            ],
         },
-        options: [
-        { value: "", label: "All Categories" },
-        ...categories.map((category) => ({
-            value: category,
-            label: category,
-        })),
-        ],
-    },
-    {
-        key: "examType",
-        value: filterExamType,
-        onChange: (value) => {
-        setFilterExamType(value);
-        setCurrentPage(1);
+        {
+            key: "courseJoined",
+            value: filterCourseJoined,
+            onChange: (value) => {
+                setFilterCourseJoined(value);
+                setCurrentPage(1);
+            },
+            options: [
+                { value: "", label: "All Courses Joined" },
+                ...COURSES_JOINED.map((course) => ({
+                    value: course,
+                    label: course,
+                })),
+            ],
         },
-        options: [
-        { value: "", label: "All Exam Types" },
-        ...examTypes.map((type) => ({
-            value: type,
-            label: type,
-        })),
-        ],
-    },
     ];
-    
-    // Changed: result table columns are now passed into GlobalTable.
-    // Backend API, pagination, modals, edit/delete/view handlers remain unchanged.
-        const resultColumns = [
+
+    const resultColumns = [
         {
             key: "serial",
             header: "S.No",
@@ -251,83 +241,96 @@ function ResultManagement() {
             key: "name",
             header: "Student Name",
             cellClassName: "font-medium text-gray-900 whitespace-nowrap",
+            render: (result) => result.name || "N/A",
         },
         {
-            key: "category",
-            header: "Category",
+            key: "mobile",
+            header: "Mobile No.",
+            cellClassName: "whitespace-nowrap text-gray-700",
+            render: (result) => result.mobile || "N/A",
+        },
+        {
+            key: "rollNo",
+            header: "Main Exam Roll No.",
+            cellClassName: "whitespace-nowrap font-medium text-gray-800",
+            render: (result) => result.rollNo || "N/A",
+        },
+        {
+            key: "rank",
+            header: "Rank",
             render: (result) => (
-            <span className={`px-2 py-1 rounded-full text-xs font-semibold ${getCategoryBadgeColor(result.category)}`}>
-                {result.category}
-            </span>
+                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                    {result.rank || "N/A"}
+                </span>
             ),
         },
         {
-            key: "examType",
-            header: "Exam Type",
+            key: "subjectPost",
+            header: "Subject / Post",
             render: (result) => (
-            <span className="px-2 py-1 bg-gray-100 rounded-full text-xs font-semibold text-gray-700">
-                {result.examType}
-            </span>
+                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${getSubjectBadgeColor(result.subjectPost)}`}>
+                    {result.subjectPost || "N/A"}
+                </span>
             ),
         },
         {
-            key: "marks",
-            header: "Marks",
+            key: "courseJoined",
+            header: "Course Joined",
             render: (result) => (
-            <span className={`px-2 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${getMarksBadgeColor(result.marks)}`}>
-                {result.marks} / 60
-            </span>
+                <span className="px-2.5 py-1 bg-gray-100 rounded-full text-xs font-semibold text-gray-700 whitespace-nowrap">
+                    {result.courseJoined || "N/A"}
+                </span>
             ),
         },
         {
-            key: "message",
-            header: "Feedback",
+            key: "remark",
+            header: "Remark",
             cellClassName: "max-w-xs",
             render: (result) => (
-            <p className="text-sm text-gray-600 truncate">
-                {result.message || "No feedback"}
-            </p>
+                <p className="text-sm text-gray-600 truncate" title={result.remark || ""}>
+                    {result.remark || "No remark"}
+                </p>
             ),
         },
         {
             key: "createdAt",
             header: "Date",
-            render: (result) => new Date(result.createdAt).toLocaleDateString(),
+            cellClassName: "whitespace-nowrap text-gray-500",
+            render: (result) => result.createdAt ? new Date(result.createdAt).toLocaleDateString() : "N/A",
         },
         {
             key: "actions",
             header: "Actions",
             render: (result) => (
-            <div className="flex gap-2">
-                <TableActionButton
-                tone="view"
-                onClick={() => fetchResultById(result._id)}
-                title="View Details"
-                >
-                <FiEye size={18} />
-                </TableActionButton>
+                <div className="flex gap-2">
+                    <TableActionButton
+                        tone="view"
+                        onClick={() => fetchResultById(result._id)}
+                        title="View Details"
+                    >
+                        <FiEye size={18} />
+                    </TableActionButton>
 
-                <TableActionButton
-                tone="edit"
-                onClick={() => handleEdit(result)}
-                title="Edit"
-                >
-                <FiEdit2 size={18} />
-                </TableActionButton>
+                    <TableActionButton
+                        tone="edit"
+                        onClick={() => handleEdit(result)}
+                        title="Edit"
+                    >
+                        <FiEdit2 size={18} />
+                    </TableActionButton>
 
-                <TableActionButton
-                tone="delete"
-                onClick={() => deleteResult(result._id)}
-                title="Delete"
-                >
-                <FiTrash2 size={18} />
-                </TableActionButton>
-            </div>
+                    <TableActionButton
+                        tone="delete"
+                        onClick={() => deleteResult(result._id)}
+                        title="Delete"
+                    >
+                        <FiTrash2 size={18} />
+                    </TableActionButton>
+                </div>
             ),
         },
-        ];
+    ];
 
-    // Changed: CSV export fields are passed into TableFilters, so export stays consistent across tables.
     const resultExportColumns = [
         {
             key: "serial",
@@ -335,10 +338,12 @@ function ResultManagement() {
             value: (_result, index) => (currentPage - 1) * limit + index + 1,
         },
         { key: "name", header: "Student Name", value: (result) => result.name || "N/A" },
-        { key: "category", header: "Category", value: (result) => result.category || "N/A" },
-        { key: "examType", header: "Exam Type", value: (result) => result.examType || "N/A" },
-        { key: "marks", header: "Marks", value: (result) => `${result.marks || 0} / 60` },
-        { key: "message", header: "Feedback", value: (result) => result.message || "No feedback" },
+        { key: "mobile", header: "Mobile No.", value: (result) => result.mobile || "N/A" },
+        { key: "rollNo", header: "Main Exam Roll No.", value: (result) => result.rollNo || "N/A" },
+        { key: "rank", header: "Rank", value: (result) => result.rank || "N/A" },
+        { key: "subjectPost", header: "Subject / Post", value: (result) => result.subjectPost || "N/A" },
+        { key: "courseJoined", header: "Course Joined", value: (result) => result.courseJoined || "N/A" },
+        { key: "remark", header: "Remark", value: (result) => result.remark || "No remark" },
         {
             key: "createdAt",
             header: "Date",
@@ -346,12 +351,12 @@ function ResultManagement() {
         },
     ];
 
+    const totalReportStudents = reportData.reduce((sum, item) => sum + (item.totalStudents || 0), 0);
+
     return (
         <div className="p-3 sm:p-6 bg-gray-50 min-h-screen">
             <div className="max-w-7xl mx-auto">
-                {/* UI-only: shared visual header style; result logic is unchanged. */}
                 <div className="bg-gradient-to-r from-[#204972] to-[#87b105] rounded-xl shadow-lg mb-6 p-4 sm:p-6 text-white">
-                    {/* UI-only: stack and stretch result-header actions on narrow screens. */}
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0">
                             <h2 className="flex items-center text-xl font-bold sm:text-2xl">
@@ -377,96 +382,32 @@ function ResultManagement() {
                 </div>
 
                 {/* Filters */}
-                {/* <div className="bg-white rounded-xl shadow-md p-6 mb-6">
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                        <div className="relative">
-                            <input
-                                type="text"
-                                placeholder="Search by name..."
-                                className="pl-10 pr-4 py-2 w-full border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                                value={searchTerm}
-                                onChange={(e) => {
-                                    setSearchTerm(e.target.value);
-                                    setCurrentPage(1);
-                                }}
-                            />
-                            <FiUser className="absolute left-3 top-2.5 text-gray-400" size={18} />
-                        </div>
-
-                        <div className="relative">
-                            <select
-                                className="pl-10 pr-4 py-2 w-full border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                                value={filterCategory}
-                                onChange={(e) => {
-                                    setFilterCategory(e.target.value);
-                                    setCurrentPage(1);
-                                }}
-                            >
-                                <option value="">All Categories</option>
-                                {categories.map(cat => (
-                                    <option key={cat} value={cat}>{cat}</option>
-                                ))}
-                            </select>
-                            <FiFilter className="absolute left-3 top-2.5 text-gray-400" size={18} />
-                        </div>
-
-                        <div className="relative">
-                            <select
-                                className="pl-10 pr-4 py-2 w-full border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                                value={filterExamType}
-                                onChange={(e) => {
-                                    setFilterExamType(e.target.value);
-                                    setCurrentPage(1);
-                                }}
-                            >
-                                <option value="">All Exam Types</option>
-                                {examTypes.map(type => (
-                                    <option key={type} value={type}>{type}</option>
-                                ))}
-                            </select>
-                            <FiBookOpen className="absolute left-3 top-2.5 text-gray-400" size={18} />
-                        </div>
-
-                        <button
-                            onClick={() => {
-                                setSearchTerm("");
-                                setFilterCategory("");
-                                setFilterExamType("");
-                                setCurrentPage(1);
-                            }}
-                            className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition"
-                        >
-                            Clear Filters
-                        </button>
-                    </div>
-                </div> */}
-                {/* Changed: filters now use TableFilters. Existing API filter state is unchanged. */}
                 <div className="mb-6">
-                <TableFilters
-                    searchValue={searchTerm}
-                    onSearchChange={(value) => {
-                    setSearchTerm(value);
-                    setCurrentPage(1);
-                    }}
-                    searchPlaceholder="Search by name..."
-                    filters={resultFilterOptions}
-                    exportData={results}
-                    exportColumns={resultExportColumns}
-                    exportFileName={`exam-results-${new Date().toISOString().split("T")[0]}.csv`}
-                    rightContent={
-                    <button
-                        onClick={() => {
-                        setSearchTerm("");
-                        setFilterCategory("");
-                        setFilterExamType("");
-                        setCurrentPage(1);
+                    <TableFilters
+                        searchValue={searchTerm}
+                        onSearchChange={(value) => {
+                            setSearchTerm(value);
+                            setCurrentPage(1);
                         }}
-                        className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition"
-                    >
-                        Clear Filters
-                    </button>
-                    }
-                />
+                        searchPlaceholder="Search by name, mobile, roll no, or rank..."
+                        filters={resultFilterOptions}
+                        exportData={results}
+                        exportColumns={resultExportColumns}
+                        exportFileName={`exam-results-${new Date().toISOString().split("T")[0]}.csv`}
+                        rightContent={
+                            <button
+                                onClick={() => {
+                                    setSearchTerm("");
+                                    setFilterSubjectPost("");
+                                    setFilterCourseJoined("");
+                                    setCurrentPage(1);
+                                }}
+                                className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition"
+                            >
+                                Clear Filters
+                            </button>
+                        }
+                    />
                 </div>
 
                 {/* Results Table */}
@@ -478,90 +419,18 @@ function ResultManagement() {
                                 <p className="mt-2 text-gray-500">Loading...</p>
                             </div>
                         ) : (
-                            // <table className="w-full text-left">
-                            //     <thead className="bg-gray-100 border-b">
-                            //         <tr>
-                            //             <th className="px-6 py-4 text-sm font-semibold text-gray-600">S.No</th>
-                            //             <th className="px-6 py-4 text-sm font-semibold text-gray-600">Student Name</th>
-                            //             <th className="px-6 py-4 text-sm font-semibold text-gray-600">Category</th>
-                            //             <th className="px-6 py-4 text-sm font-semibold text-gray-600">Exam Type</th>
-                            //             <th className="px-6 py-4 text-sm font-semibold text-gray-600">Marks</th>
-                            //             <th className="px-6 py-4 text-sm font-semibold text-gray-600">Feedback</th>
-                            //             <th className="px-6 py-4 text-sm font-semibold text-gray-600">Date</th>
-                            //             <th className="px-6 py-4 text-sm font-semibold text-gray-600">Actions</th>
-                            //         </tr>
-                            //     </thead>
-                            //     <tbody>
-                            //         {results.map((result, index) => (
-                            //             <tr key={result._id} className="border-b hover:bg-gray-50 transition">
-                            //                 <td className="px-6 py-4 text-sm text-gray-600">
-                            //                     {(currentPage - 1) * limit + index + 1}
-                            //                 </td>
-                            //                 <td className="px-6 py-4 font-medium text-gray-900 whitespace-nowrap ">{result.name}</td>
-                            //                 <td className="px-6 py-4">
-                            //                     <span className={`px-2 py-1 rounded-full text-xs font-semibold ${getCategoryBadgeColor(result.category)}`}>
-                            //                         {result.category}
-                            //                     </span>
-                            //                 </td>
-                            //                 <td className="px-6 py-4">
-                            //                     <span className="px-2 py-1 bg-gray-100 rounded-full text-xs font-semibold text-gray-700">
-                            //                         {result.examType}
-                            //                     </span>
-                            //                 </td>
-                            //                 <td className="px-6 py-4">
-                            //                     <span className={`px-2 py-1 rounded-full text-xs font-semibold whitespace-nowrap  ${getMarksBadgeColor(result.marks)}`}>
-                            //                         {result.marks} / 60
-                            //                     </span>
-                            //                 </td>
-                            //                 <td className="px-6 py-4 max-w-xs">
-                            //                     <p className="text-sm text-gray-600 truncate">
-                            //                         {result.message || "No feedback"}
-                            //                     </p>
-                            //                 </td>
-                            //                 <td className="px-6 py-4 text-sm text-gray-500">
-                            //                     {new Date(result.createdAt).toLocaleDateString()}
-                            //                 </td>
-                            //                 <td className="px-6 py-4">
-                            //                     <div className="flex gap-2">
-                            //                         <button
-                            //                             onClick={() => fetchResultById(result._id)}
-                            //                             className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                            //                             title="View Details"
-                            //                         >
-                            //                             <FiEye size={18} />
-                            //                         </button>
-                            //                         <button
-                            //                             onClick={() => handleEdit(result)}
-                            //                             className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition"
-                            //                             title="Edit"
-                            //                         >
-                            //                             <FiEdit2 size={18} />
-                            //                         </button>
-                            //                         <button
-                            //                             onClick={() => deleteResult(result._id)}
-                            //                             className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition"
-                            //                             title="Delete"
-                            //                         >
-                            //                             <FiTrash2 size={18} />
-                            //                         </button>
-                            //                     </div>
-                            //                 </td>
-                            //             </tr>
-                            //         ))}
-                            //     </tbody>
-                            // </table>
-                        <GlobalTable
-                            columns={resultColumns}
-                            data={results}
-                            loading={loading}
-                            loadingText="Loading results..."
-                            emptyText="No results found"
-                            wrapperClassName="border-0 rounded-none shadow-none"
-                            pagination={{
-                                currentPage,
-                                totalPages,
-                                onPageChange: setCurrentPage,
-                            }}
+                            <GlobalTable
+                                columns={resultColumns}
+                                data={results}
+                                loading={loading}
+                                loadingText="Loading results..."
+                                emptyText="No results found"
+                                wrapperClassName="border-0 rounded-none shadow-none"
+                                pagination={{
+                                    currentPage,
+                                    totalPages,
+                                    onPageChange: setCurrentPage,
+                                }}
                             />
                         )}
                     </div>
@@ -572,16 +441,16 @@ function ResultManagement() {
             {showModal && (
                 <div className="fixed inset-0 bg-gray-900/20 backdrop-blur-sm flex items-center justify-center z-50 p-4">
                     <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-                        {/* UI-only: Add/Edit/View Result overlay uses the shared themed header. */}
                         <div className="flex justify-between items-center p-6 border-b border-white/20 bg-gradient-to-r from-[#204972] to-[#87b105] text-white">
                             <h3 className="text-xl font-bold">
-                                {selectedResult && !formData.name ? "Result Details" : selectedResult ? "Edit Result" : "Add New Result"}
+                                {modalMode === "view"
+                                    ? "Result Details"
+                                    : modalMode === "edit"
+                                    ? "Edit Result"
+                                    : "Add New Result"}
                             </h3>
                             <button
-                                onClick={() => {
-                                    setShowModal(false);
-                                    resetForm();
-                                }}
+                                onClick={closeModal}
                                 className="rounded-full p-2 text-white/80 hover:bg-white/15 hover:text-white transition"
                             >
                                 <FiX size={24} />
@@ -589,115 +458,155 @@ function ResultManagement() {
                         </div>
 
                         <form onSubmit={handleSubmit} className="p-6">
-                            {selectedResult && !formData.name ? (
-                                // View Mode
+                            {modalMode === "view" && selectedResult ? (
                                 <div className="space-y-4">
-                                    <div className="bg-gray-50 p-4 rounded-lg">
-                                        <p className="text-sm text-gray-500 mb-1">Student Name</p>
-                                        <p className="text-lg font-semibold">{selectedResult.name}</p>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="bg-gray-50 p-4 rounded-lg">
-                                            <p className="text-sm text-gray-500 mb-1">Category</p>
-                                            <p className="text-lg font-semibold">{selectedResult.category}</p>
+                                            <p className="text-sm text-gray-500 mb-1">1. Name</p>
+                                            <p className="text-base font-semibold text-gray-900">{selectedResult.name || "N/A"}</p>
                                         </div>
                                         <div className="bg-gray-50 p-4 rounded-lg">
-                                            <p className="text-sm text-gray-500 mb-1">Exam Type</p>
-                                            <p className="text-lg font-semibold">{selectedResult.examType}</p>
+                                            <p className="text-sm text-gray-500 mb-1">2. Mobile No.</p>
+                                            <p className="text-base font-semibold text-gray-900">{selectedResult.mobile || "N/A"}</p>
                                         </div>
                                     </div>
-                                    <div className="bg-gray-50 p-4 rounded-lg">
-                                        <p className="text-sm text-gray-500 mb-1">Marks</p>
-                                        <p className="text-3xl font-bold text-emerald-600">{selectedResult.marks}/60</p>
-                                    </div>
-                                    {selectedResult.message && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="bg-gray-50 p-4 rounded-lg">
-                                            <p className="text-sm text-gray-500 mb-1">Feedback</p>
-                                            <p className="text-gray-700">{selectedResult.message}</p>
+                                            <p className="text-sm text-gray-500 mb-1">3. Main Exam Roll No.</p>
+                                            <p className="text-base font-semibold text-gray-900">{selectedResult.rollNo || "N/A"}</p>
                                         </div>
-                                    )}
+                                        <div className="bg-gray-50 p-4 rounded-lg">
+                                            <p className="text-sm text-gray-500 mb-1">4. Rank</p>
+                                            <p className="text-xl font-bold text-emerald-600">{selectedResult.rank || "N/A"}</p>
+                                        </div>
+                                    </div>
                                     <div className="bg-gray-50 p-4 rounded-lg">
-                                        <p className="text-sm text-gray-500 mb-1">Created At</p>
-                                        <p className="text-gray-600">{new Date(selectedResult.createdAt).toLocaleString()}</p>
+                                        <p className="text-sm text-gray-500 mb-1">5. Subject / Post</p>
+                                        <p className="text-base font-semibold text-gray-900">{selectedResult.subjectPost || "N/A"}</p>
+                                    </div>
+                                    <div className="bg-gray-50 p-4 rounded-lg">
+                                        <p className="text-sm text-gray-500 mb-1">6. Course Joined at PV CLASSES</p>
+                                        <p className="text-base font-semibold text-gray-900">{selectedResult.courseJoined || "N/A"}</p>
+                                    </div>
+                                    <div className="bg-gray-50 p-4 rounded-lg">
+                                        <p className="text-sm text-gray-500 mb-1">7. Remark</p>
+                                        <p className="text-gray-700">{selectedResult.remark || "No remark"}</p>
+                                    </div>
+                                    <div className="bg-gray-50 p-4 rounded-lg">
+                                        <p className="text-sm text-gray-500 mb-1">Submitted On</p>
+                                        <p className="text-gray-600">
+                                            {selectedResult.createdAt ? new Date(selectedResult.createdAt).toLocaleString() : "N/A"}
+                                        </p>
                                     </div>
                                 </div>
                             ) : (
-                                // Add/Edit Mode
                                 <div className="space-y-4">
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                                            Student Name *
+                                            1. Name <span className="text-red-500">*</span>
                                         </label>
                                         <input
                                             type="text"
                                             required
+                                            placeholder="Enter student name"
                                             className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                                             value={formData.name}
                                             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                         />
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                                Category *
-                                            </label>
-                                            <select
-                                                required
-                                                className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                                                value={formData.category}
-                                                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                                            >
-                                                <option value="">Select Category</option>
-                                                {categories.map(cat => (
-                                                    <option key={cat} value={cat}>{cat}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                                Exam Type *
-                                            </label>
-                                            <select
-                                                required
-                                                className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                                                value={formData.examType}
-                                                onChange={(e) => setFormData({ ...formData, examType: e.target.value })}
-                                            >
-                                                <option value="">Select Exam Type</option>
-                                                {examTypes.map(type => (
-                                                    <option key={type} value={type}>{type}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                                            Marks (out of 60) *
+                                            2. Mobile No. <span className="text-red-500">*</span>
                                         </label>
                                         <input
-                                            type="number"
+                                            type="tel"
                                             required
-                                            min="0"
-                                            max="100"
+                                            placeholder="Enter mobile number"
                                             className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                                            value={formData.marks}
-                                            onChange={(e) => setFormData({ ...formData, marks: parseInt(e.target.value) })}
+                                            value={formData.mobile}
+                                            onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
                                         />
                                     </div>
 
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                                                3. Main Exam Roll No. <span className="text-red-500">*</span>
+                                            </label>
+                                            <input
+                                                type="text"
+                                                required
+                                                placeholder="Enter roll no."
+                                                className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                                                value={formData.rollNo}
+                                                onChange={(e) => setFormData({ ...formData, rollNo: e.target.value })}
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                                                4. Rank <span className="text-red-500">*</span>
+                                            </label>
+                                            <input
+                                                type="text"
+                                                required
+                                                placeholder="Enter rank"
+                                                className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                                                value={formData.rank}
+                                                onChange={(e) => setFormData({ ...formData, rank: e.target.value })}
+                                            />
+                                        </div>
+                                    </div>
+
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                                            Feedback / Message
+                                            5. Choose Subject / Post <span className="text-red-500">*</span>
+                                        </label>
+                                        <select
+                                            required
+                                            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                                            value={formData.subjectPost}
+                                            onChange={(e) => setFormData({ ...formData, subjectPost: e.target.value })}
+                                        >
+                                            <option value="">Select Subject / Post</option>
+                                            {SUBJECT_POSTS.map((post) => (
+                                                <option key={post} value={post}>
+                                                    {post}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                                            6. Course Joined at PV CLASSES <span className="text-red-500">*</span>
+                                        </label>
+                                        <select
+                                            required
+                                            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                                            value={formData.courseJoined}
+                                            onChange={(e) => setFormData({ ...formData, courseJoined: e.target.value })}
+                                        >
+                                            <option value="">Select Course Joined</option>
+                                            {COURSES_JOINED.map((course) => (
+                                                <option key={course} value={course}>
+                                                    {course}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                                            7. Remark <span className="text-gray-400 text-xs">(Optional)</span>
                                         </label>
                                         <textarea
                                             rows="3"
                                             className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                                            value={formData.message}
-                                            onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                                            placeholder="Optional feedback from student..."
+                                            value={formData.remark}
+                                            onChange={(e) => setFormData({ ...formData, remark: e.target.value })}
+                                            placeholder="Enter any remark (optional)..."
                                         />
                                     </div>
                                 </div>
@@ -706,21 +615,18 @@ function ResultManagement() {
                             <div className="flex justify-end gap-3 mt-6 pt-4 border-t">
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setShowModal(false);
-                                        resetForm();
-                                    }}
+                                    onClick={closeModal}
                                     className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition form-cancel-button"
                                 >
-                                    Cancel
+                                    {modalMode === "view" ? "Close" : "Cancel"}
                                 </button>
-                                {(!selectedResult || formData.name) && (
+                                {modalMode !== "view" && (
                                     <button
                                         type="submit"
                                         disabled={isSubmitting}
                                         className="px-4 py-2 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 transition disabled:opacity-50"
                                     >
-                                        {isSubmitting ? "Saving..." : (selectedResult ? "Update" : "Create")}
+                                        {isSubmitting ? "Saving..." : modalMode === "edit" ? "Update" : "Create"}
                                     </button>
                                 )}
                             </div>
@@ -732,7 +638,6 @@ function ResultManagement() {
             {/* Report Summary Modal */}
             {showReportModal && (
                 <div className="fixed inset-0 bg-gray-900/20 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    {/* UI-only: report modal now follows the shared PV Classes blue/green theme. */}
                     <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
                         <div className="flex justify-between items-center p-6 bg-gradient-to-r from-[#204972] to-[#87b105] text-white">
                             <h3 className="text-xl font-bold flex items-center">
@@ -747,79 +652,63 @@ function ResultManagement() {
                         </div>
 
                         <div className="p-6">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {reportData.map((item, index) => (
-                                    <div key={index} className="rounded-xl border border-[#204972]/10 bg-gradient-to-br from-[#204972]/[0.04] to-[#87b105]/[0.08] p-5 shadow-sm">
-                                        <div className="flex justify-between items-start mb-3">
-                                            <div>
-                                                <span className="inline-block px-2.5 py-1 bg-[#87b105]/15 text-[#527000] rounded-full text-xs font-semibold mb-2">
-                                                    {item._id.examType}
-                                                </span>
-                                                <h4 className="text-lg font-bold text-gray-800">{item._id.category}</h4>
-                                            </div>
-                                            <span className="flex h-11 min-w-11 items-center justify-center rounded-xl bg-[#204972] px-3 text-xl font-bold text-white">
-                                                {item.totalStudents}
-                                            </span>
-                                        </div>
-
-                                        <div className="space-y-2 mt-3">
-                                            <div className="flex justify-between text-sm">
-                                                <span className="text-gray-600">Average Marks:</span>
-                                                <span className="font-semibold">{item.averageMarks}</span>
-                                            </div>
-                                            <div className="flex justify-between text-sm">
-                                                <span className="text-gray-600">Highest Marks:</span>
-                                                <span className="font-semibold text-green-600">{item.maxMarks}</span>
-                                            </div>
-                                            <div className="flex justify-between text-sm">
-                                                <span className="text-gray-600">Lowest Marks:</span>
-                                                <span className="font-semibold text-red-600">{item.minMarks}</span>
-                                            </div>
-                                        </div>
-
-                                        {/* Progress bar visualization */}
-                                        <div className="mt-3">
-                                            <div className="w-full bg-gray-200 rounded-full h-2">
+                            {reportData.length === 0 ? (
+                                <p className="text-center text-gray-500 py-8">No result data available for report.</p>
+                            ) : (
+                                <>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {reportData.map((item, index) => {
+                                            const share = totalReportStudents > 0
+                                                ? ((item.totalStudents / totalReportStudents) * 100).toFixed(1)
+                                                : 0;
+                                            return (
                                                 <div
-                                                    className="bg-gradient-to-r from-[#204972] to-[#87b105] h-2 rounded-full"
-                                                    style={{ width: `${(item.averageMarks)}%` }}
-                                                ></div>
-                                            </div>
-                                            <p className="text-xs text-gray-500 mt-1">Average Score: {item.averageMarks}%</p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
+                                                    key={index}
+                                                    className="rounded-xl border border-[#204972]/10 bg-gradient-to-br from-[#204972]/[0.04] to-[#87b105]/[0.08] p-5 shadow-sm"
+                                                >
+                                                    <div className="flex justify-between items-start mb-3">
+                                                        <div>
+                                                            <span className="inline-block px-2.5 py-1 bg-[#87b105]/15 text-[#527000] rounded-full text-xs font-semibold mb-2">
+                                                                {item._id?.subjectPost || "Unspecified Post"}
+                                                            </span>
+                                                            <h4 className="text-base font-bold text-gray-800">
+                                                                {item._id?.courseJoined || "Unspecified Course"}
+                                                            </h4>
+                                                        </div>
+                                                        <span className="flex h-11 min-w-11 items-center justify-center rounded-xl bg-[#204972] px-3 text-xl font-bold text-white">
+                                                            {item.totalStudents}
+                                                        </span>
+                                                    </div>
 
-                            {/* Overall Statistics */}
-                            {reportData.length > 0 && (
-                                <div className="mt-6 p-5 bg-[#204972]/[0.05] rounded-xl border border-[#204972]/15">
-                                    <h4 className="font-bold text-[#204972] mb-3">Overall Statistics</h4>
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                        <div>
-                                            <p className="text-sm text-slate-500">Total Groups</p>
-                                            <p className="text-2xl font-bold text-[#204972]">{reportData.length}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-sm text-slate-500">Total Students</p>
-                                            <p className="text-2xl font-bold text-[#204972]">
-                                                {reportData.reduce((sum, item) => sum + item.totalStudents, 0)}
-                                            </p>
-                                        </div>
-                                        <div>
-                                            <p className="text-sm text-slate-500">Overall Avg</p>
-                                            <p className="text-2xl font-bold text-[#87b105]">
-                                                {(reportData.reduce((sum, item) => sum + item.averageMarks, 0) / reportData.length).toFixed(1)}
-                                            </p>
-                                        </div>
-                                        <div>
-                                            <p className="text-sm text-slate-500">Highest Score</p>
-                                            <p className="text-2xl font-bold text-[#87b105]">
-                                                {Math.max(...reportData.map(item => item.maxMarks))}
-                                            </p>
+                                                    <div className="mt-3">
+                                                        <div className="w-full bg-gray-200 rounded-full h-2">
+                                                            <div
+                                                                className="bg-gradient-to-r from-[#204972] to-[#87b105] h-2 rounded-full"
+                                                                style={{ width: `${share}%` }}
+                                                            ></div>
+                                                        </div>
+                                                        <p className="text-xs text-gray-500 mt-1">Share: {share}% of total results</p>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* Overall Statistics */}
+                                    <div className="mt-6 p-5 bg-[#204972]/[0.05] rounded-xl border border-[#204972]/15">
+                                        <h4 className="font-bold text-[#204972] mb-3">Overall Statistics</h4>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div>
+                                                <p className="text-sm text-slate-500">Total Groups</p>
+                                                <p className="text-2xl font-bold text-[#204972]">{reportData.length}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-sm text-slate-500">Total Results</p>
+                                                <p className="text-2xl font-bold text-[#87b105]">{totalReportStudents}</p>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
+                                </>
                             )}
                         </div>
                     </div>
